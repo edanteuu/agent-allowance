@@ -13,6 +13,10 @@ any funds move.
 
 Track: **Native AI Assistants** (with Decentralized Payments mechanics).
 
+**Live demo:** https://agent-allowance-demo.vercel.app — open it, watch
+the agent hit a 402, sign, settle on Aevum testnet, and leave a receipt.
+Vault: `0x4c32f91960bc22f89a9aaaa881358fbe7c8ccb65` (chain 44005).
+
 ## The problem in 30 seconds
 
 Agents can already pay: x402-style 402 flows and EIP-3009 signatures let
