@@ -1,0 +1,37 @@
+# Render blueprint — public demo for Agent Allowance (Aevum testnet, chain 44005).
+# Deploy: Render Dashboard → New → Blueprint → pick this repo. Secrets (AGENT_KEY,
+# RELAYER_KEY) are entered in the Render dashboard only, never committed.
+# DEMO_OWNER is intentionally unset on the public instance (owner buttons disabled);
+# the video recording uses a separate local instance with DEMO_OWNER=1.
+services:
+  - type: web
+    name: agent-allowance-demo
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm run demo
+    envVars:
+      - key: RPC_URL
+        value: https://rpc-test.qday.info
+      - key: CHAIN_ID
+        value: "44005"
+      - key: TOKEN
+        value: "0x456569838f1d43009A91ebA4263147Afd7233483"
+      - key: EXPLORER
+        value: https://explorer-test.qday.info
+      - key: SERVICE_DATAFEED
+        value: "0x858e20985464eB41Dc6E4b438FE1Df932447CB20"
+      - key: SERVICE_WEATHER
+        value: "0x0196F060fB6cAe7334B5A9287B97875Ef0f025C9"
+      - key: SERVICE_OFFLIST
+        value: "0x59628749E19D744910606c39cd04861Dc0eF54dd"
+      # Filled in after the live deploy (see docs/DEPLOY-AEVUM.md):
+      - key: VAULT
+        sync: false
+      - key: DEPLOY_BLOCK
+        sync: false
+      # Testnet throwaway keys — set as secrets in the Render dashboard:
+      - key: AGENT_KEY
+        sync: false
+      - key: RELAYER_KEY
+        sync: false
