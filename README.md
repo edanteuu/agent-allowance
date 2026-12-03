@@ -202,6 +202,9 @@ Live on Aevum testnet (chain 44005), deployed 2 Dec 2026:
   matching this repo's artifact with constructor immutables filled in;
   explorer contract verification is unavailable, so the address + code
   hash + deployed commit are the verification path, per official docs)
+- Deployed commit: [`596875e7`](https://github.com/edanteuu/agent-allowance/commit/596875e7d01e87efa8976d64f5d9180256e1b556)
+  — the tree at this commit is exactly the deployed `src/` (this line
+  was added in the following commit, which changes only this README).
 - Grant: **4 tUSD8 total / 0.5 per payment / 1 per day, expiring
   20 Dec 2026 07:00 WIB** (unix 1797724800); allowlisted: Market Data
   Feed, Weather API. The grant was extended on 2 Dec 2026 from the
