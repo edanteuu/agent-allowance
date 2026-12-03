@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Allowance — capped spending for AI agents on Aevum</title>
+<style>
+  :root { color-scheme: light dark; --bg:#0b1020; --card:#151b33; --line:#2a3357; --text:#eef1ff; --muted:#a7b0d6; --accent:#6ee7a8; --warn:#fbbf24; --bad:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  p.lead { color: var(--muted); font-size: 16px; line-height: 1.55; max-width: 760px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(290px,1fr)); gap:16px; margin-top:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  .bar { height:10px; background:#0b1020; border:1px solid var(--line); border-radius:99px; overflow:hidden; margin:6px 0 12px; }
+  .bar > div { height:100%; background:var(--accent); width:0%; transition:width .4s; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+  .row:last-child { border-bottom:none; }
+  .row span:first-child { color:var(--muted); }
+  button { background:var(--accent); color:#06281a; border:0; border-radius:10px; padding:10px 14px; font-weight:700; cursor:pointer; margin:4px 4px 4px 0; }
+  button.secondary { background:transparent; color:var(--text); border:1px solid var(--line); }
+  button.warn { background:var(--warn); color:#3a2a00; }
+  button:disabled { opacity:.5; cursor:wait; }
+  code, .mono { font-family: ui-monospace, Consolas, monospace; font-size:12.5px; word-break:break-all; }
+  #log { white-space:pre-wrap; background:#0b1020; border:1px solid var(--line); border-radius:12px; padding:14px; min-height:120px; font-size:13.5px; line-height:1.6; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  a { color:var(--accent); }
+  .pill { display:inline-block; padding:2px 9px; border-radius:99px; border:1px solid var(--line); font-size:12px; }
+  .ok { color:var(--accent); } .bad { color:var(--bad); } .warnT { color:var(--warn); }
+  .small { font-size:12.5px; color:var(--muted); line-height:1.5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Agent Allowance</h1>
+  <p class="lead"><strong>Give your AI agent spending money — not the keys to the vault.</strong>
+  A human funds this vault with tUSD8 on Aevum testnet and grants an agent a bounded allowance:
+  a total cap, a per-payment cap, a daily cap, an expiry, and an allowlist of services it may pay.
+  The agent then pays per request, gaslessly, and every payment leaves a verifiable on-chain receipt.
+  Anything outside the policy is refused by the contract itself — try it below.</p>
+
+  <div class="grid">
+    <section class="card" aria-label="Allowance status">
+      <h2>Agent budget <span id="statePill" class="pill">loading…</span></h2>
+      <div class="row"><span>Agent</span><span class="mono" id="agent">—</span></div>
+      <div class="row"><span>Vault balance</span><span id="vaultBalance">—</span></div>
+      <div class="row"><span>Total cap</span><span id="totalCap">—</span></div>
+      <div class="bar"><div id="totalBar"></div></div>
+      <div class="row"><span>Remaining total</span><span id="remainingTotal">—</span></div>
+      <div class="row"><span>Daily cap</span><span id="dailyCap">—</span></div>
+      <div class="bar"><div id="dailyBar"></div></div>
+      <div class="row"><span>Remaining today</span><span id="remainingToday">—</span></div>
+      <div class="row"><span>Per-payment cap</span><span id="perTxCap">—</span></div>
+      <div class="row"><span>Expires</span><span id="expiry">—</span></div>
+      <div class="row"><span>Allowlisted services</span><span id="services">—</span></div>
+      <p class="small">Chain <span id="chainId">—</span> · Vault <span class="mono" id="vault">—</span></p>
+    </section>
+
+    <section class="card" aria-label="Demo purchases">
+      <h2>Ask the agent to buy</h2>
+      <p class="small">Each call costs $0.10 tUSD8. The API answers HTTP 402, the agent signs an
+      EIP-712 authorization, a relayer submits it, and the service verifies the exact on-chain
+      receipt before delivering data. No wallet or login needed for this demo.</p>
+      <button data-buy="data-feed">Buy market data — $0.10</button>
+      <button data-buy="weather">Buy weather — $0.10</button>
+      <button class="warn" data-buy="premium-ads">Try Premium Ads (off-allowlist)</button>
+      <p class="small">The third button is the safety scene: the contract refuses the payment
+      before any funds move, and the log shows why.</p>
+      <h2 style="margin-top:18px">Owner controls</h2>
+      <p class="small">Live owners pause, revoke or re-cap with their own wallet (MetaMask on
+      Aevum testnet). In the local rehearsal build, demo buttons are enabled instead.</p>
+      <button class="secondary" id="connectBtn">Connect owner wallet</button>
+      <button class="secondary" data-owner="pause">Pause</button>
+      <button class="secondary" data-owner="resume">Resume</button>
+      <button class="secondary" data-owner="revoke">Revoke</button>
+      <button class="secondary" data-owner="grant">Re-grant $2</button>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px" aria-label="Demo log">
+    <h2>What just happened</h2>
+    <div id="log">Loading live allowance state…</div>
+  </section>
+
+  <section class="card" style="margin-top:16px" aria-label="Receipts">
+    <h2>Verifiable receipts (on-chain)</h2>
+    <table>
+      <thead><tr><th>Time</th><th>Service</th><th>Amount</th><th>Order</th><th>Transaction</th></tr></thead>
+      <tbody id="receipts"><tr><td colspan="5">No receipts yet — make the first purchase above.</td></tr></tbody>
+    </table>
+    <p class="small">Every receipt is a <code>Receipt</code> event from the vault and can be re-checked
+    any time with <code>paymentOf(agent, orderId)</code> — the service compares the exact amount,
+    so a 1-wei payment can never mark an order as paid.</p>
+  </section>
+</main>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const fmt = (base) => `$${(Number(BigInt(base)) / 1e6).toFixed(2)} tUSD8`;
+const short = (a) => a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "—";
+let state = null;
+
+function log(text) { $("log").textContent = text; }
+function appendLog(text) { $("log").textContent += `\n${text}`; }
+
+async function loadStatus() {
+  const res = await fetch("/status");
+  state = await res.json();
+  const a = state.allowance;
+  $("agent").textContent = state.agent;
+  $("vault").textContent = state.vault;
+  $("chainId").textContent = state.chainId;
+  $("vaultBalance").textContent = fmt(state.vaultBalance);
+  $("totalCap").textContent = fmt(a.totalCap);
+  $("dailyCap").textContent = fmt(a.dailyCap);
+  $("perTxCap").textContent = fmt(a.perTxCap);
+  $("remainingTotal").textContent = fmt(state.remainingTotal);
+  $("remainingToday").textContent = fmt(state.remainingToday);
+  const spentTotal = BigInt(a.spentTotal), totalCap = BigInt(a.totalCap) || 1n;
+  $("totalBar").style.width = `${Math.min(100, Number(spentTotal * 100n / totalCap))}%`;
+  const dailyCap = BigInt(a.dailyCap) || 1n;
+  const spentToday = dailyCap - BigInt(state.remainingToday);
+  $("dailyBar").style.width = `${Math.min(100, Number(spentToday * 100n / dailyCap))}%`;
+  const exp = Number(a.expiry) * 1000;
+  $("expiry").textContent = exp ? new Date(exp).toLocaleString() : "—";
+  const names = Object.entries(state.catalog)
+    .filter(([, v]) => state.services.some((s) => s.toLowerCase() === v.address.toLowerCase()))
+    .map(([k]) => k);
+  $("services").textContent = names.length ? names.join(", ") : "none";
+  const pill = $("statePill");
+  if (a.active !== true && a.active !== "true") { pill.textContent = "revoked / no allowance"; pill.className = "pill bad"; }
+  else if (a.paused === true || a.paused === "true") { pill.textContent = "paused by owner"; pill.className = "pill warnT"; }
+  else { pill.textContent = "active"; pill.className = "pill ok"; }
+  const tbody = $("receipts");
+  if (!state.receipts.length) {
+    tbody.innerHTML = `<tr><td colspan="5">No receipts yet — make the first purchase above.</td></tr>`;
+  } else {
+    tbody.innerHTML = state.receipts.map((r) => {
+      const svcName = Object.entries(state.catalog).find(([, v]) => v.address.toLowerCase() === r.service.toLowerCase())?.[0] || short(r.service);
+      const txUrl = state.chainId === 44005 ? `${state.explorer}/tx/${r.txHash}` : "#";
+      return `<tr><td>${new Date(r.timestamp * 1000).toLocaleTimeString()}</td><td>${svcName}</td><td>${fmt(r.amount)}</td><td class="mono">${short(r.orderId)}</td><td class="mono"><a href="${txUrl}" target="_blank" rel="noopener">${short(r.txHash)}</a></td></tr>`;
+    }).join("");
+  }
+}
+
+document.querySelectorAll("[data-buy]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    log(`Asking the agent to buy ${btn.dataset.buy}…`);
+    try {
+      const res = await fetch("/agent/buy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ service: btn.dataset.buy }) });
+      const out = await res.json();
+      if (out.steps) out.steps.forEach((s) => appendLog(`• ${s}`));
+      if (out.ok) {
+        appendLog(`✅ Delivered: ${JSON.stringify(out.data)}`);
+        appendLog(`Receipt tx: ${out.txHash}`);
+      } else {
+        appendLog(`⛔ Refused by policy: ${out.reason || out.error || "see above"}`);
+        if (out.revert) appendLog(`On-chain simulation reverts: ${out.revert}`);
+        appendLog("No funds moved. That refusal is the product working as designed.");
+      }
+    } catch (e) { appendLog(`Error: ${e.message}`); }
+    btn.disabled = false;
+    await loadStatus();
+  });
+});
+
+document.querySelectorAll("[data-owner]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      const res = await fetch(`/owner/${btn.dataset.owner}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const out = await res.json();
+      appendLog(res.ok ? `Owner action ${out.action} confirmed. Tx: ${out.txHash}` : `Owner action unavailable: ${out.error}`);
+    } catch (e) { appendLog(`Error: ${e.message}`); }
+    btn.disabled = false;
+    await loadStatus();
+  });
+});
+
+$("connectBtn").addEventListener("click", async () => {
+  if (!window.ethereum) { appendLog("No injected wallet found. Install MetaMask, add Aevum testnet (chain 44005, RPC https://rpc-test.qday.info), and connect as the vault owner."); return; }
+  const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+  appendLog(`Wallet connected: ${accounts[0]}. Owner actions from this page sign with your wallet; the demo server never holds owner keys on the live deployment.`);
+});
+
+loadStatus().then(() => log("Live allowance state loaded. Make a purchase, then try the off-allowlist service."))
+  .catch((e) => log(`Could not load /status: ${e.message}`));
+setInterval(loadStatus, 15000);
+</script>
+</body>
+</html>
