@@ -1,0 +1,1 @@
+{"dependencies":{"viem":"^2.58.8"},"description":"Agent Allowance — a capped tUSD8 spending wallet for AI agents on Aevum testnet (QDay Builder Challenge #1)","engines":{"node":">=22"},"name":"agent-allowance","private":true,"scripts":{"agent":"node agent/agent.mjs","demo":"node agent/server.mjs","test":"forge test"},"type":"module","version":"1.0.0"}
