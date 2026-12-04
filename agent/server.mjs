@@ -86,25 +86,40 @@ function rateLimited(ip) {
   return hits.length > 30;
 }
 
+let receiptsCache = null; // { scannedTo: number, receipts: [] } — incremental, warm-instance cache
 async function getReceipts() {
   // Aevum caps eth_getLogs at 1,000 blocks: read in chunks from deploy.
-  const latest = await publicClient.getBlockNumber();
-  const receipts = [];
-  for (let from = DEPLOY_BLOCK; from <= latest; from += 1000n) {
-    const to = from + 999n > latest ? latest : from + 999n;
-    const logs = await publicClient.getContractEvents({
-      address: VAULT, abi: vaultAbi, eventName: "Receipt", fromBlock: from, toBlock: to,
-    });
-    for (const log of logs) {
-      receipts.push({
-        orderId: log.args.orderId, agent: log.args.agent, service: log.args.service,
-        amount: log.args.amount.toString(), spentTotal: log.args.spentTotal.toString(),
-        spentToday: log.args.spentToday.toString(), timestamp: Number(log.args.timestamp),
-        txHash: log.transactionHash, blockNumber: log.blockNumber.toString(),
-      });
+  // Chunks run in parallel batches and results are cached per warm
+  // instance; later calls only scan blocks newer than the last scan.
+  const latest = Number(await publicClient.getBlockNumber());
+  if (!receiptsCache) receiptsCache = { scannedTo: Number(DEPLOY_BLOCK) - 1, receipts: [] };
+  const from0 = receiptsCache.scannedTo + 1;
+  if (from0 <= latest) {
+    const ranges = [];
+    for (let from = from0; from <= latest; from += 1000) {
+      ranges.push([from, Math.min(from + 999, latest)]);
     }
+    const BATCH = 25;
+    for (let i = 0; i < ranges.length; i += BATCH) {
+      const batch = ranges.slice(i, i + BATCH);
+      const results = await Promise.all(batch.map((range) => publicClient.getContractEvents({
+        address: VAULT, abi: vaultAbi, eventName: "Receipt",
+        fromBlock: BigInt(range[0]), toBlock: BigInt(range[1]),
+      })));
+      for (const logs of results) {
+        for (const log of logs) {
+          receiptsCache.receipts.push({
+            orderId: log.args.orderId, agent: log.args.agent, service: log.args.service,
+            amount: log.args.amount.toString(), spentTotal: log.args.spentTotal.toString(),
+            spentToday: log.args.spentToday.toString(), timestamp: Number(log.args.timestamp),
+            txHash: log.transactionHash, blockNumber: log.blockNumber.toString(),
+          });
+        }
+      }
+    }
+    receiptsCache.scannedTo = latest;
   }
-  return receipts.reverse();
+  return receiptsCache.receipts.slice().reverse();
 }
 
 async function status() {
@@ -210,7 +225,7 @@ function send(res, code, body, type = "application/json") {
   res.end(payload);
 }
 
-const server = http.createServer(async (req, res) => {
+export async function handleRequest(req, res) {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
@@ -267,7 +282,7 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     return send(res, 500, { error: String(e.shortMessage || e.message || e).slice(0, 500) });
   }
-});
+}
 
 function readBody(req) {
   return new Promise((resolve) => {
@@ -277,7 +292,11 @@ function readBody(req) {
   });
 }
 
-server.listen(PORT, () => {
-  console.log(`Agent Allowance demo on http://127.0.0.1:${PORT} (chain ${CHAIN_ID}, vault ${VAULT})`);
-  console.log(`Agent ${agentAccount.address} · Relayer ${relayerAccount.address}`);
-});
+// Listen only when run directly (npm run demo / Docker / Render). On Vercel,
+// api/index.mjs imports handleRequest instead.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  http.createServer(handleRequest).listen(PORT, () => {
+    console.log(`Agent Allowance demo on http://127.0.0.1:${PORT} (chain ${CHAIN_ID}, vault ${VAULT})`);
+    console.log(`Agent ${agentAccount.address} · Relayer ${relayerAccount.address}`);
+  });
+}
